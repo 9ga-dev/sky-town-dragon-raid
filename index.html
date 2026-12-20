@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <title>SKY CITADEL: ANCIENT DRAGON RAID</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&family=Zen+Maru+Gothic:wght@400;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas" aria-label="SKY CITADEL: ANCIENT DRAGON RAID 3Dゲーム画面"></canvas>
+
+      <!-- Soft Damage Vignette -->
+      <div id="damage-vignette" class="damage-vignette" aria-hidden="true"></div>
+
+      <!-- Initial Loading Overlay (DADS Progress Indicator) -->
+      <div
+        id="loading-screen"
+        class="loading-screen"
+        role="status"
+        aria-live="polite"
+        aria-label="読み込み中"
+      >
+        <div class="loading-card">
+          <div class="title-kicker">METEORA × CIVITA · SKY CITADEL</div>
+          <h2 class="loading-title">SKY CITADEL: ANCIENT DRAGON RAID</h2>
+          <div
+            id="loading-progressbar"
+            class="dads-progress-track"
+            role="progressbar"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="30"
+            aria-label="天空町マップの読み込み進捗"
+          >
+            <div id="loading-progress-fill" class="dads-progress-fill" style="width: 30%"></div>
+          </div>
+          <p id="loading-status-text" class="loading-status-text">
+            天空の岩塔群と石造りの町並みを構築しています...
+          </p>
+        </div>
+      </div>
+
+      <!-- Top-Left Utility Bar (Pause & Fullscreen Pill Buttons) -->
+      <div class="utility-bar">
+        <button
+          id="btn-hud-pause"
+          type="button"
+          class="btn-util hidden"
+          aria-label="ポーズおよび設定メニューを開く"
+        >
+          <svg class="util-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="6" y="5" width="4" height="14" rx="2" fill="currentColor" />
+            <rect x="14" y="5" width="4" height="14" rx="2" fill="currentColor" />
+          </svg>
+          <span>Menu</span>
+        </button>
+        <button
+          id="btn-fullscreen"
+          type="button"
+          class="btn-util"
+          aria-pressed="false"
+          aria-label="フルスクリーン表示を切り替える"
+        >
+          <svg class="util-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9v2H6v3H4zm11-5h3.5A1.5 1.5 0 0 1 20 5.5V9h-2V6h-3V4zM4 15h2v3h3v2H5.5A1.5 1.5 0 0 1 4 18.5V15zm14 3v-3h2v3.5a1.5 1.5 0 0 1-1.5 1.5H15v-2h3z"
+              fill="currentColor"
+            />
+          </svg>
+          <span id="fullscreen-label">Fullscreen</span>
+        </button>
+      </div>
+
+      <!-- In-Game HUD -->
+      <div id="hud" class="hud hidden">
+        <!-- Top-Center: Raid Boss Pill Card & Capsule HP Bar (Shifts to Coral/Crimson when active) -->
+        <section
+          id="boss-hud"
+          class="boss-hud hidden"
+          role="alert"
+          aria-live="assertive"
+        >
+          <div class="boss-emergency-banner">
+            <span class="boss-alert-tag">古龍襲来</span>
+            <span id="boss-name" class="boss-name">天空の古龍 — IGNIS REX</span>
+          </div>
+          <div class="boss-hp-track">
+            <div id="boss-hp-fill" class="boss-hp-fill"></div>
+            <span id="boss-hp-text" class="boss-hp-text">1400 / 1400</span>
+          </div>
+          <div id="boss-weakpoints" class="boss-weakpoints"></div>
+        </section>
+
+        <!-- Top-Right: Score & Next Dragon Timer -->
+        <aside class="hud-panel hud-top-right">
+          <div class="hud-stat-row">
+            <span class="hud-label">SCORE</span>
+            <span id="hud-score" class="hud-value hud-score-value">000000</span>
+          </div>
+          <div class="hud-stat-row">
+            <span class="hud-label">NEXT DRAGON</span>
+            <span id="hud-dragon-timer" class="hud-value hud-timer-value">00:30</span>
+          </div>
+          <div class="hud-meta-row">
+            <span id="hud-city-badge" class="hud-chip">Sky Citadel</span>
+            <span id="hud-kills-badge" class="hud-chip">古龍討伐 0</span>
+          </div>
+        </aside>
+
+        <!-- Center: Dynamic Rounded SVG Ring Crosshair (Linked to Bow Charge & Hits) -->
+        <div id="crosshair" class="crosshair" aria-hidden="true">
+          <svg class="crosshair-svg" viewBox="0 0 120 120" width="120" height="120">
+            <circle id="ch-hit-ripple" class="ch-hit-ripple" cx="60" cy="60" r="14" />
+            <circle id="ch-max-flash" class="ch-max-flash" cx="60" cy="60" r="11" />
+            <circle id="ch-outer-ring" class="ch-outer-ring" cx="60" cy="60" r="26" />
+            <circle id="ch-center-dot" class="ch-center-dot" cx="60" cy="60" r="2.6" />
+          </svg>
+          <div id="crit-callout" class="crit-callout">CRIT ×2</div>
+        </div>
+
+        <!-- Bottom-Left: Vitality, Wind Leap & Hookshot -->
+        <section class="hud-panel hud-bottom-left" aria-label="プレイヤーステータス">
+          <div class="gauge-block">
+            <div class="gauge-header">
+              <span class="hud-label">HP</span>
+              <span id="hud-hp-value" class="hud-value">100 / 100</span>
+            </div>
+            <div class="gauge-track">
+              <div id="hud-hp-fill" class="gauge-fill gauge-hp"></div>
+            </div>
+          </div>
+
+          <div class="gauge-block">
+            <div class="gauge-header">
+              <span class="hud-label">風の跳躍</span>
+              <span id="hud-jetpack-value" class="hud-value">100%</span>
+            </div>
+            <div class="gauge-track">
+              <div id="hud-jetpack-fill" class="gauge-fill gauge-jetpack"></div>
+            </div>
+          </div>
+
+          <div class="grapple-row">
+            <span class="hud-label">フックショット [E / 右クリック]</span>
+            <span id="hud-grapple-status" class="grapple-status ready">READY</span>
+          </div>
+        </section>
+
+        <!-- Bottom-Right: Pill Segmented Arrow Selector & Bow Level -->
+        <section class="hud-panel hud-bottom-right" aria-label="ロングボウ・矢筒ステータス">
+          <div class="weapon-header-row">
+            <span id="hud-weapon-name" class="weapon-title">速射矢 — Quick Arrow</span>
+            <span id="hud-weapon-level" class="weapon-level-badge">BOW LV.1</span>
+          </div>
+
+          <div class="weapon-cooldown-track">
+            <div id="hud-weapon-cooldown" class="weapon-cooldown-fill"></div>
+          </div>
+
+          <!-- Portfolio-inspired Pill Segmented Tab Control -->
+          <div class="weapon-segmented" role="group" aria-label="矢の切替">
+            <div class="weapon-slot active" data-weapon="ar">
+              <span class="slot-key">1</span>
+              <span class="slot-label">速射矢</span>
+            </div>
+            <div class="weapon-slot" data-weapon="rail">
+              <span class="slot-key">2</span>
+              <span class="slot-label">剛矢</span>
+            </div>
+            <div class="weapon-slot" data-weapon="rocket">
+              <span class="slot-key">3</span>
+              <span class="slot-label">火矢</span>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Mobile / Touch Overlay Controls (Frosted Glass Circular UI) -->
+      <div id="touch-controls" class="touch-controls hidden" aria-label="タッチ操作コントローラー">
+        <div id="touch-aim-zone" class="touch-aim-zone" aria-hidden="true"></div>
+
+        <div id="touch-joystick" class="touch-joystick" aria-label="移動バーチャルジョイスティック">
+          <div class="touch-joystick-ring"></div>
+          <div id="touch-joystick-knob" class="touch-joystick-knob"></div>
+        </div>
+
+        <div class="touch-actions">
+          <button
+            id="touch-btn-weapon"
+            type="button"
+            class="touch-btn touch-btn-weapon"
+            aria-label="矢の種類を切り替え"
+          >
+            1: 速射
+          </button>
+          <button
+            id="touch-btn-grapple"
+            type="button"
+            class="touch-btn touch-btn-grapple"
+            aria-label="フックショット"
+          >
+            HOOK
+          </button>
+          <button
+            id="touch-btn-jump"
+            type="button"
+            class="touch-btn touch-btn-jump"
+            aria-label="ジャンプまたは長押しで風の跳躍"
+          >
+            WIND
+          </button>
+          <button
+            id="touch-btn-fire"
+            type="button"
+            class="touch-btn touch-btn-fire"
+            aria-label="長押しで弓を引き絞り離して発射"
+          >
+            DRAW
+          </button>
+        </div>
+      </div>
+
+      <!-- Toast Notifications -->
+      <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+      <!-- Title Overlay (Soft Frosted Glass + DADS High Contrast) -->
+      <main id="title-screen" class="overlay-screen">
+        <div class="title-card">
+          <div class="title-kicker">METEORA × CIVITA · WESTERN FANTASY ARCHERY</div>
+          <h1 class="game-title">
+            <span class="title-accent-teal">SKY CITADEL</span>
+            <span class="title-divider">·</span>
+            <span class="title-accent-light">ANCIENT DRAGON RAID</span>
+          </h1>
+          <p class="title-subtitle">
+            雲海にそびえる岩塔と石造りの天空町を駆け、ロングボウでワイバーンと嵐を呼ぶ「天空の古龍」を討ち落とせ。
+          </p>
+
+          <div class="title-actions">
+            <button id="btn-solo-start" type="button" class="btn btn-primary">
+              SOLO PLAY START
+            </button>
+            <button id="btn-multiplay-soon" type="button" class="btn btn-secondary">
+              MULTIPLAY MATCHING
+              <span class="btn-tag">PHASE 2</span>
+            </button>
+          </div>
+
+          <div class="controls-bento">
+            <div class="control-item">
+              <kbd>左クリック長押し</kbd>
+              <span>ロングボウ引き絞り → 離して発射（速射矢は連射可）</span>
+            </div>
+            <div class="control-item">
+              <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> / <kbd>ホイール</kbd>
+              <span>矢の切替（速射矢 / 貫通の剛矢 / 爆裂の火矢）</span>
+            </div>
+            <div class="control-item">
+              <kbd>W A S D</kbd> + <kbd>SPACE</kbd>
+              <span>移動・ジャンプ / 空中長押しで「風の跳躍」</span>
+            </div>
+            <div class="control-item">
+              <kbd>E</kbd> / <kbd>右クリック</kbd>
+              <span>岩塔や石橋へ「フックショット」・<kbd>ESC</kbd> ポーズ</span>
+            </div>
+          </div>
+
+          <div class="title-footer">
+            <span id="title-city-status" class="city-status-pill">
+              天空町（メテオラ×チヴィタ）準備完了
+            </span>
+            <span class="credit-note">DADSアクセシビリティ・スマホ簡易タッチ操作対応</span>
+          </div>
+        </div>
+      </main>
+
+      <!-- Pause & Settings Modal (Soft Rounded Glass Dialog + Pill Tabs) -->
+      <section
+        id="pause-screen"
+        class="overlay-screen hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pause-modal-title"
+      >
+        <div class="modal-card modal-pause">
+          <h2 id="pause-modal-title" class="modal-title">Paused</h2>
+          <p class="modal-desc">ゲームを一時停止中です。画質・音量・操作設定を変更できます。</p>
+
+          <div class="dads-tabs" role="tablist" aria-label="ポーズメニュー切替">
+            <button
+              id="tab-btn-settings"
+              type="button"
+              role="tab"
+              aria-selected="true"
+              aria-controls="tab-panel-settings"
+              class="dads-tab active"
+            >
+              設定（画質・音量）
+            </button>
+            <button
+              id="tab-btn-controls"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              aria-controls="tab-panel-controls"
+              class="dads-tab"
+            >
+              操作説明（PC・スマホ）
+            </button>
+          </div>
+
+          <div id="tab-panel-settings" role="tabpanel" aria-labelledby="tab-btn-settings" class="settings-group">
+            <div class="setting-row">
+              <span>描画品質（影・解像度）</span>
+              <button id="btn-toggle-quality" type="button" class="btn btn-small btn-secondary">
+                QUALITY: HIGH
+              </button>
+            </div>
+
+            <label class="setting-row" for="bloom-select">
+              <span>光の滲み（ブルーム強度）</span>
+              <select id="bloom-select" class="setting-select">
+                <option value="strong">強（ドラマチック）</option>
+                <option value="medium" selected>中（推奨・自然光）</option>
+                <option value="weak">弱（控えめ）</option>
+                <option value="off">OFF</option>
+              </select>
+            </label>
+
+            <label class="setting-row" for="volume-slider">
+              <span>効果音ボリューム <small id="volume-value" class="setting-val">70%</small></span>
+              <div class="setting-inline-controls">
+                <input
+                  id="volume-slider"
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="5"
+                  value="70"
+                />
+                <button id="btn-toggle-mute" type="button" class="btn btn-small btn-secondary">
+                  ON
+                </button>
+              </div>
+            </label>
+
+            <label class="setting-row" for="exposure-slider">
+              <span>画面の明るさ <small id="exposure-value" class="setting-val">0.95</small></span>
+              <input
+                id="exposure-slider"
+                type="range"
+                min="0.70"
+                max="1.20"
+                step="0.05"
+                value="0.95"
+              />
+            </label>
+
+            <label class="setting-row" for="sensitivity-slider">
+              <span>視点感度（マウス・タッチ）</span>
+              <input
+                id="sensitivity-slider"
+                type="range"
+                min="0.0008"
+                max="0.005"
+                step="0.0002"
+                value="0.0021"
+              />
+            </label>
+
+            <div class="setting-row">
+              <span>簡易タッチ操作UI</span>
+              <button id="btn-toggle-touch-ui" type="button" class="btn btn-small btn-secondary">
+                TOUCH UI: AUTO
+              </button>
+            </div>
+
+            <div class="setting-row hidden">
+              <span>マップ</span>
+              <button id="btn-toggle-city" type="button" class="btn btn-small btn-secondary">
+                天空町
+              </button>
+            </div>
+          </div>
+
+          <div
+            id="tab-panel-controls"
+            role="tabpanel"
+            aria-labelledby="tab-btn-controls"
+            class="controls-panel hidden"
+          >
+            <div class="controls-section">
+              <h3 class="controls-heading">PC操作（ロングボウ＆立体機動）</h3>
+              <ul class="controls-list">
+                <li><strong>引き絞り＆発射</strong>：<strong>左クリック長押し</strong>で弦を引き絞り、離して発射</li>
+                <li><strong>矢の切替</strong>：<kbd>1</kbd> 速射矢 / <kbd>2</kbd> 貫通の剛矢 / <kbd>3</kbd> 爆裂の火矢（ホイール可）</li>
+                <li><strong>移動 / ダッシュ</strong>：<kbd>W A S D</kbd> / <kbd>SHIFT</kbd></li>
+                <li><strong>ジャンプ / 風の跳躍</strong>：<kbd>SPACE</kbd>（空中長押しで風に乗って上昇）</li>
+                <li><strong>フックショット</strong>：<kbd>E</kbd> または <strong>右クリック</strong>（岩塔・石橋へ高速移動）</li>
+              </ul>
+            </div>
+            <div class="controls-section">
+              <h3 class="controls-heading">スマホ・タブレット操作（タッチ自動対応）</h3>
+              <ul class="controls-list">
+                <li><strong>移動</strong>：左下バーチャルジョイスティック（外周まで倒すとダッシュ）</li>
+                <li><strong>照準（エイム）</strong>：画面右半分をドラッグ</li>
+                <li><strong>弓・移動</strong>：右下 <strong>DRAW</strong>（長押し引き絞り→離して射撃）・<strong>WIND</strong>・<strong>HOOK</strong>・矢切替ボタン</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="modal-actions">
+            <button id="btn-return-title" type="button" class="btn btn-tertiary">
+              タイトルへ戻る
+            </button>
+            <button id="btn-resume" type="button" class="btn btn-primary">
+              戦闘を再開する
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Game Over Modal -->
+      <section
+        id="gameover-screen"
+        class="overlay-screen hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="gameover-modal-title"
+      >
+        <div class="modal-card modal-danger">
+          <div class="boss-alert-tag">FALLEN IN BATTLE</div>
+          <h2 id="gameover-modal-title" class="modal-title">Game Over</h2>
+          <div class="summary-grid">
+            <div class="summary-box">
+              <span class="hud-label">FINAL SCORE</span>
+              <strong id="go-score" class="summary-num">0</strong>
+            </div>
+            <div class="summary-box">
+              <span class="hud-label">ANCIENT DRAGONS</span>
+              <strong id="go-dragons" class="summary-num">0</strong>
+            </div>
+            <div class="summary-box">
+              <span class="hud-label">WYVERNS SLAIN</span>
+              <strong id="go-drones" class="summary-num">0</strong>
+            </div>
+            <div class="summary-box">
+              <span class="hud-label">BOW LEVEL</span>
+              <strong id="go-level" class="summary-num">LV.1</strong>
+            </div>
+          </div>
+
+          <div class="modal-actions">
+            <button id="btn-go-title" type="button" class="btn btn-tertiary">
+              タイトルへ戻る
+            </button>
+            <button id="btn-retry" type="button" class="btn btn-primary">
+              RETRY RAID
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
